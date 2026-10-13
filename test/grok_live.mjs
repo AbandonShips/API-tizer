@@ -12,7 +12,7 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {}
 globalThis.navigator ??= { language: 'en' };
 
 const KEY = process.env.XAI_API_KEY || '';
-const MODEL = process.env.GROK_MODEL || 'grok-4.6';
+const MODEL = process.env.GROK_MODEL || 'grok-4.7';
 const BASE = 'https://api.x.ai/v1';
 
 async function probe(label, path, body) {

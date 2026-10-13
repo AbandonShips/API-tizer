@@ -36,6 +36,11 @@
    > ```bash
    > wrangler d1 execute api-tizer-sync --remote --file=./migrations/0002_add_shares.sql
    > ```
+   > v1.6.0으로 올리는 경우, 동기화 페이지네이션이 (갱신시각, id) 복합 커서로 바뀌었습니다.
+   > 인덱스를 함께 확장하면 대형 재동기화가 더 빨라집니다(동작엔 필수 아님):
+   > ```bash
+   > wrangler d1 execute api-tizer-sync --remote --file=./migrations/0003_items_cursor_index.sql
+   > ```
    > 새 DB에 `schema.sql`을 처음 적용하는 경우에는 위 마이그레이션이 이미 포함되어 있어 별도 실행이 필요 없습니다.
 
 3. **세션 토큰 서명용 비밀키 등록** (길고 무작위한 문자열)

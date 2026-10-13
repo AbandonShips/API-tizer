@@ -14,7 +14,6 @@
 // =====================================================================
 
 const LANG_KEY = 'apitizer.lang';
-export const LANGS = ['ko', 'en'];
 
 function detectDefault() {
   try {

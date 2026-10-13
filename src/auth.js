@@ -42,10 +42,6 @@ function passwordProblem(password) {
   return '';
 }
 
-export function getDisplayName(username) {
-  return loadUsers()[normalizeId(username)]?.displayName || username;
-}
-
 export async function signup(username, password, options = {}) {
   const display = String(username || '').trim();
   const id = normalizeId(username);

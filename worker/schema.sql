@@ -27,8 +27,11 @@ CREATE TABLE IF NOT EXISTS items (
   PRIMARY KEY (username, id)
 );
 
--- The delta-sync hot path: "give me everything for this user changed since T".
-CREATE INDEX IF NOT EXISTS idx_items_user_updated ON items(username, updated_at);
+-- The delta-sync hot path: "give me everything for this user changed since (T, id)".
+-- Includes id so the v1.6.0 compound pull cursor (updated_at, id) is a pure index
+-- range scan — no separate id-sort even when one push stamps thousands of items
+-- with the same updated_at.
+CREATE INDEX IF NOT EXISTS idx_items_user_updated_id ON items(username, updated_at, id);
 
 -- Public read-only share links (ChatGPT/Gemini-style). Same zero-knowledge rule:
 -- the decryption key lives ONLY in the link's URL fragment (#), never reaches the

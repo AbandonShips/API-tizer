@@ -56,6 +56,7 @@ let chats = [];
 let currentChat = null;
 let turns = [];
 let activeController = null; // AbortController for in-flight send
+let pendingSyncRefresh = false; // a background pull landed mid-send; refresh live turns once the task ends
 let dragChatId = null; // id of chat being dragged onto a folder (desktop drag & drop)
 const SETTINGS_PREFIX = 'apitizer.settings.';
 let authMode = 'login'; // 'login' | 'signup'
@@ -939,6 +940,9 @@ async function runSyncSafe() {
   if (!isOnlineSession()) return;
   // Don't fight an in-flight model stream; retry on the next tick instead.
   if (activeController) return;
+  // A pull that landed during a send deferred its UI refresh to avoid clobbering
+  // the live cards; flush it now that the task has ended.
+  if (pendingSyncRefresh) { pendingSyncRefresh = false; await refreshAfterSync(); }
   setSyncStatus('syncing');
   try {
     const r = await runSync(session);
@@ -984,13 +988,20 @@ async function refreshAfterSync() {
   chats = await listChats(session.id, session.key);
   renderChatList();
   if (currentChat) {
-    const fresh = chats.find((c) => c.id === currentChat.id);
-    if (fresh) {
-      currentChat = fresh;  // pick up updated chatPrompt / rich override from sync
-      turns = await listTurns(currentChat.id, session.key);
-      renderMessages();
+    // A send/task in flight is mutating the live `turns` objects; swapping the
+    // array out now would repaint stale/empty cards (the streamed data is safe in
+    // the DB). Defer until the task's finally re-triggers sync and flushes this.
+    if (activeController) {
+      pendingSyncRefresh = true;
     } else {
-      currentChat = null; turns = []; renderChatTitle(); renderMessages();
+      const fresh = chats.find((c) => c.id === currentChat.id);
+      if (fresh) {
+        currentChat = fresh;  // pick up updated chatPrompt / rich override from sync
+        turns = await listTurns(currentChat.id, session.key);
+        renderMessages();
+      } else {
+        currentChat = null; turns = []; renderChatTitle(); renderMessages();
+      }
     }
   }
 }
@@ -2008,6 +2019,22 @@ function renderResponseHtml(container, text) {
   enhanceResponseLinks(container);
 }
 
+// Streaming coalescer: re-rendering the full accumulated markdown (+ re-scanning
+// links) on every SSE delta is O(n²), and up to 4 models + the master stream at
+// once. Buffer the latest text per container and flush at most once per animation
+// frame. The final `refreshCard` on completion still paints the complete text, and
+// the last buffered text always equals the final text, so nothing is lost.
+function renderResponseHtmlThrottled(container, text) {
+  container.__pendingRender = text;
+  if (container.__renderRaf) return;
+  container.__renderRaf = requestAnimationFrame(() => {
+    container.__renderRaf = 0;
+    const pending = container.__pendingRender;
+    container.__pendingRender = undefined;
+    renderResponseHtml(container, pending);
+  });
+}
+
 function enhanceResponseLinks(container) {
   const links = [...container.querySelectorAll('a[href]')];
   for (const a of links) {
@@ -2073,6 +2100,10 @@ async function resendQuestion(turn) {
 }
 
 function applyRespToBody(body, resp, turn, key) {
+  // An authoritative repaint supersedes any still-queued streaming frame: cancel it so a
+  // late requestAnimationFrame can't overwrite a terminal (error/done) card with stale
+  // partial text. (renderResponseHtmlThrottled parks its frame id + text on the node.)
+  if (body.__renderRaf) { cancelAnimationFrame(body.__renderRaf); body.__renderRaf = 0; body.__pendingRender = undefined; }
   body.classList.remove('streaming');
   if (!resp || resp.status === 'pending') {
     if (key === 'master') renderMasterProgress(body, turn);
@@ -2224,7 +2255,16 @@ async function runCrossCheck(turn, aggregator, selectedModels, signal) {
     if (timeoutMs <= 0) return;
     if (ccTimeout) clearTimeout(ccTimeout);
     ccTimeout = setTimeout(() => {
-      if (cc.status === 'streaming' && !cc.text) {
+      // Idle fire. A partial cross-check in hand → keep it (done) rather than discard
+      // on a mid-stream stall. Nothing yet → timeout error + substitute aggregator.
+      if (turn.crossCheck !== cc || cc.status !== 'streaming') return;
+      if (cc.text) {
+        cc.status = 'done';
+        refreshCard(turn, 'crosscheck', cc);
+        updateTurn(session.key, turn, session.id).catch(() => {});
+        return;
+      }
+      {
         cc.status = 'error';
         cc.error = t('timeout.secs', { s: Math.round(timeoutMs / 1000) });
         refreshCard(turn, 'crosscheck', cc);
@@ -2284,16 +2324,16 @@ async function runCrossCheck(turn, aggregator, selectedModels, signal) {
         },
         onActivity: () => {
           if (turn.crossCheck !== cc || cc.status !== 'streaming') return;
-          if (!cc.text) armCcTimeout();
+          armCcTimeout();
           armCcUnblock();
         },
         onChunk: (_c, full) => {
           if (turn.crossCheck !== cc || cc.status !== 'streaming') return; // superseded by a newer run
-          if (ccTimeout) { clearTimeout(ccTimeout); ccTimeout = null; }
+          armCcTimeout(); // re-arm the idle timer so a mid-stream stall is still bounded
           armCcUnblock();
           cc.text = full;
           const b = document.getElementById(`body-${turn.id}-crosscheck`);
-          if (b) { b.classList.add('streaming'); renderResponseHtml(b, full); }
+          if (b) { b.classList.add('streaming'); renderResponseHtmlThrottled(b, full); }
         },
       }).then((full) => {
         if (ccTimeout) { clearTimeout(ccTimeout); ccTimeout = null; }
@@ -2301,6 +2341,7 @@ async function runCrossCheck(turn, aggregator, selectedModels, signal) {
         resolve();
       }).catch((err) => {
         if (ccTimeout) { clearTimeout(ccTimeout); ccTimeout = null; }
+        if (cc.status !== 'streaming') { resolve(); return; } // already finalized (e.g. idle-timeout kept partial text)
         if (signal.aborted) { cc.status = cc.text ? 'done' : 'error'; cc.error = t('status.aborted'); }
         else { cc.status = 'error'; cc.error = String(err.message || err); }
         resolve();
@@ -3193,13 +3234,21 @@ async function runModel(turn, model, signal) {
     if (timeoutMs <= 0) return;
     if (responseTimeout) clearTimeout(responseTimeout);
     responseTimeout = setTimeout(() => {
-      if (resp.status === 'streaming' && !resp.text) {
+      // Idle fire: no stream activity for timeoutMs. With partial text already in
+      // hand, finalize it as done (a mid-stream stall shouldn't discard a good
+      // partial answer); with nothing yet, surface the timeout as an error.
+      if (resp._gen !== respGen || resp.status !== 'streaming') return;
+      if (resp.text) {
+        resp.status = 'done';
+        resp.elapsedMs = performance.now() - startedAt;
+        resp.completionTokens = estimateTokens(resp.text || '');
+      } else {
         resp.status = 'error';
         resp.error = t('timeout.secs', { s: Math.round(timeoutMs / 1000) });
-        refreshCard(turn, model.id, resp);
-        refreshMasterProgress(turn);
-        updateTurn(session.key, turn, session.id).catch(() => {});
       }
+      refreshCard(turn, model.id, resp);
+      refreshMasterProgress(turn);
+      updateTurn(session.key, turn, session.id).catch(() => {});
     }, timeoutMs);
   };
   // Idle "unblock" gate: lets send() proceed to (early/partial) master only after timeoutMs of
@@ -3238,19 +3287,16 @@ async function runModel(turn, model, signal) {
         // Reasoning/keepalive events keep the model "alive" so neither the idle timeout nor the
         // unblock gate fires while it's thinking/streaming but slow.
         if (resp._gen !== respGen || resp.status !== 'streaming') return;
-        if (!resp.text) armResponseTimeout();
+        armResponseTimeout();
         armUnblock();
       },
       onChunk: (_chunk, fullText) => {
         if (resp._gen !== respGen || resp.status !== 'streaming') return;
-        if (responseTimeout) {
-          clearTimeout(responseTimeout);
-          responseTimeout = null;
-        }
+        armResponseTimeout(); // re-arm the idle timer so a mid-stream stall is still bounded
         armUnblock(); // fresh output → push back the idle-unblock clock
         resp.text = fullText;
         const b = document.getElementById(`body-${turn.id}-${model.id}`);
-        if (b) { b.classList.add('streaming'); renderResponseHtml(b, fullText); }
+        if (b) { b.classList.add('streaming'); renderResponseHtmlThrottled(b, fullText); }
         refreshMasterProgress(turn);
       },
     });
@@ -3285,6 +3331,7 @@ async function runModel(turn, model, signal) {
           responseTimeout = null;
         }
         if (resp._gen !== respGen) { resolve(); return; } // superseded by a newer run for this model
+        if (resp.status !== 'streaming') { resolve(); return; } // already finalized (e.g. idle-timeout kept partial text)
         if (signal.aborted) { resp.status = resp.text ? 'done' : 'error'; resp.error = t('status.aborted'); }
         else { resp.status = 'error'; resp.error = String(err.message || err); }
         resolve();
@@ -3379,7 +3426,15 @@ async function runMaster(turn, master, modelsForBlock, signal) {
     if (timeoutMs <= 0) return;
     if (masterTimeout) clearTimeout(masterTimeout);
     masterTimeout = setTimeout(() => {
-      if (turn.master.status === 'streaming' && !turn.master.text) {
+      if (turn._masterGen !== masterGen || turn.master.status !== 'streaming') return;
+      if (turn.master.text) {
+        // partial synthesis in hand → keep it instead of discarding on a stall
+        turn.master.status = 'done';
+        refreshCard(turn, 'master', turn.master);
+        updateTurn(session.key, turn, session.id).catch(() => {});
+        return;
+      }
+      {
         turn.master.status = 'error';
         turn.master.error = t('timeout.secs', { s: Math.round(timeoutMs / 1000) });
         refreshCard(turn, 'master', turn.master);
@@ -3460,19 +3515,16 @@ async function runMaster(turn, master, modelsForBlock, signal) {
         },
         onActivity: () => {
           if (turn._masterGen !== masterGen || turn.master.status !== 'streaming') return;
-          if (!turn.master.text) armMasterTimeout();
+          armMasterTimeout();
           armMasterUnblock();
         },
         onChunk: (_c, fullText) => {
           if (turn._masterGen !== masterGen || turn.master.status !== 'streaming') return;
-          if (masterTimeout) {
-            clearTimeout(masterTimeout);
-            masterTimeout = null;
-          }
+          armMasterTimeout(); // re-arm the idle timer so a mid-stream stall is still bounded
           armMasterUnblock();
           turn.master.text = fullText;
           const b = document.getElementById(`body-${turn.id}-master`);
-          if (b) { b.classList.add('streaming'); renderResponseHtml(b, fullText); }
+          if (b) { b.classList.add('streaming'); renderResponseHtmlThrottled(b, fullText); }
         },
       });
 
@@ -3492,6 +3544,7 @@ async function runMaster(turn, master, modelsForBlock, signal) {
           masterTimeout = null;
         }
         if (turn._masterGen !== masterGen) { resolve(); return; } // superseded by a newer master run
+        if (turn.master.status !== 'streaming') { resolve(); return; } // already finalized (e.g. idle-timeout kept partial text)
         if (signal.aborted) { turn.master.status = turn.master.text ? 'done' : 'error'; turn.master.error = t('status.aborted'); }
         else { turn.master.status = 'error'; turn.master.error = String(err.message || err); }
         resolve();

@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 
 // App version — shown on the login screen (index.html #authVersion). Keep in sync with
 // the README "변경 사항" changelog heading.
-export const APP_VERSION = 'v1.5.6';
+export const APP_VERSION = 'v1.6.0';
 
 export const MODEL_META = {
   openai: { label: 'ChatGPT', color: 'var(--openai)', apiConsoleUrl: 'https://platform.openai.com/api-keys' },
@@ -19,7 +19,10 @@ export const MAX_LOCAL = 3;
 export const MODEL_PRESETS = {
   openai: [
     { model: 'gpt-6-astra', label: 'GPT-6 Astra', priceIn: 10, priceOut: 50, vision: true },
-    { model: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', priceIn: 5, priceOut: 30, vision: true },
+    { model: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', priceIn: 2, priceOut: 10, vision: true },
+    { model: 'gpt-6-sol', label: 'GPT-6 Sol', priceIn: 2, priceOut: 10, vision: true },
+    { model: 'gpt-6-luna', label: 'GPT-6 Luna', priceIn: 0.1, priceOut: 0.5, vision: true },
+    { model: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', priceIn: 4, priceOut: 20, vision: true },
     { model: 'gpt-5.6-terra', label: 'GPT-5.6 Terra', priceIn: 2, priceOut: 12, vision: true },
     { model: 'gpt-5.6-luna', label: 'GPT-5.6 Luna', priceIn: 0.2, priceOut: 1.2, vision: true },
     { model: 'gpt-5.5', label: 'GPT-5.5', priceIn: 5, priceOut: 30, vision: true },
@@ -31,10 +34,13 @@ export const MODEL_PRESETS = {
   ],
   anthropic: [
     { model: 'claude-fable-5-1', label: 'Claude Fable 5.1', priceIn: 10, priceOut: 50, vision: true },
+    { model: 'claude-opus-5-5', label: 'Claude Opus 5.5', priceIn: 4, priceOut: 20, vision: true },
     { model: 'claude-opus-5', label: 'Claude Opus 5', priceIn: 5, priceOut: 25, vision: true },
     { model: 'claude-fable-5', label: 'Claude Fable 5', priceIn: 10, priceOut: 50, vision: true },
     { model: 'claude-opus-4-8', label: 'Claude Opus 4.8', priceIn: 5, priceOut: 25, vision: true },
+    { model: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', priceIn: 2, priceOut: 10, vision: true },
     { model: 'claude-sonnet-5', label: 'Claude Sonnet 5', priceIn: 2, priceOut: 10, vision: true },
+    { model: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', priceIn: 0.1, priceOut: 0.5, vision: true },
     { model: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', priceIn: 1, priceOut: 5, vision: true },
   ],
   gemini: [
@@ -51,6 +57,7 @@ export const MODEL_PRESETS = {
     { model: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', priceIn: 0.1, priceOut: 0.4, vision: true },
   ],
   grok: [
+    { model: 'grok-4.7', label: 'Grok 4.7', priceIn: 2, priceOut: 6, vision: true },
     { model: 'grok-4.6', label: 'Grok 4.6', priceIn: 2, priceOut: 6, vision: true },
     { model: 'grok-4.5', label: 'Grok 4.5', priceIn: 2, priceOut: 6, vision: true },
     { model: 'grok-4.3', label: 'Grok 4.3', priceIn: 1.25, priceOut: 2.5, vision: true },
@@ -76,10 +83,10 @@ export function defaultSettings() {
     collapsedFolders: [],    // sidebar folder names that are collapsed (UI state, encrypted with the rest of settings)
     prompts: [],             // saved prompt library: [{ id, title, text }]
     models: [
-      { id: 'openai', type: 'openai', label: 'ChatGPT', apiKey: '', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5.6-luna', enabled: true, vision: true, priceIn: 0.2, priceOut: 1.2 },
-      { id: 'anthropic', type: 'anthropic', label: 'Claude', apiKey: '', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5', enabled: true, vision: true, priceIn: 2, priceOut: 10 },
+      { id: 'openai', type: 'openai', label: 'ChatGPT', apiKey: '', baseUrl: 'https://api.openai.com/v1', model: 'gpt-6-luna', enabled: true, vision: true, priceIn: 0.1, priceOut: 0.5 },
+      { id: 'anthropic', type: 'anthropic', label: 'Claude', apiKey: '', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', enabled: true, vision: true, priceIn: 2, priceOut: 10 },
       { id: 'gemini', type: 'gemini', label: 'Gemini', apiKey: '', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3.8-flash', enabled: true, vision: true, priceIn: 1.5, priceOut: 7.5 },
-      { id: 'grok', type: 'grok', label: 'Grok', apiKey: '', baseUrl: 'https://api.x.ai/v1', model: 'grok-4.6', enabled: true, vision: true, priceIn: 2, priceOut: 6 },
+      { id: 'grok', type: 'grok', label: 'Grok', apiKey: '', baseUrl: 'https://api.x.ai/v1', model: 'grok-4.7', enabled: true, vision: true, priceIn: 2, priceOut: 6 },
     ],
   };
 }
@@ -140,10 +147,14 @@ export const IMAGE_TOKEN_ESTIMATE = 1000;
 // Order matters: more specific patterns first.
 const PRICING = [
   // OpenAI
-  [/gpt-6-astra|gpt-6/i, 10.00, 50.00],
+  [/gpt-6-astra/i, 10.00, 50.00],
+  [/gpt-6\.1-sol|gpt-6\.1/i, 2.00, 10.00],
+  [/gpt-6-luna/i, 0.10, 0.50],
+  [/gpt-6-sol/i, 2.00, 10.00],
+  [/gpt-6/i, 10.00, 50.00],
   [/gpt-5\.6-terra/i, 2.00, 12.00],
   [/gpt-5\.6-luna/i, 0.20, 1.20],
-  [/gpt-5\.6-sol|gpt-5\.6/i, 5.00, 30.00],
+  [/gpt-5\.6-sol|gpt-5\.6/i, 4.00, 20.00],
   [/gpt-5\.5-pro/i, 30.00, 180.00],
   [/gpt-5\.5/i, 5.00, 30.00],
   [/gpt-5\.4-pro/i, 30.00, 180.00],
@@ -155,7 +166,9 @@ const PRICING = [
   [/o4-mini|o3-mini/i, 1.10, 4.40],
   // Anthropic
   [/claude-fable-5|claude-mythos-5/i, 10.00, 50.00],
+  [/claude-haiku-5-5/i, 0.10, 0.50],
   [/claude.*haiku|haiku/i, 1.00, 5.00],
+  [/claude-opus-5-5/i, 4.00, 20.00],
   [/claude.*opus|opus/i, 5.00, 25.00],
   [/claude-sonnet-5/i, 2.00, 10.00],
   [/claude.*sonnet|claude-3-7|sonnet/i, 3.00, 15.00],
@@ -175,6 +188,7 @@ const PRICING = [
   [/gemini.*flash/i, 1.50, 9.00],
   [/gemini.*pro/i, 1.25, 10.00],
   // xAI Grok
+  [/grok-4\.7/i, 2.00, 6.00],
   [/grok-4\.6/i, 2.00, 6.00],
   [/grok-4\.5/i, 2.00, 6.00],
   [/grok-4\.3|grok-4|grok-3/i, 1.25, 2.50],

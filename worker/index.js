@@ -180,12 +180,25 @@ async function handlePull(request, env, url, cors) {
   if (!user) return errRes('auth_required', 'Authentication is required.', 401, cors);
 
   const since = Math.max(0, Number(url.searchParams.get('since')) || 0);
+  const sinceIdRaw = url.searchParams.get('since_id');
+  const sinceId = sinceIdRaw != null ? String(sinceIdRaw) : null;
   const limit = clamp(Number(url.searchParams.get('limit')) || PULL_LIMIT_DEFAULT, 1, PULL_LIMIT_MAX);
 
-  const res = await env.DB.prepare(
-    'SELECT id, type, parent_id, created_at, updated_at, deleted, iv, ct ' +
-    'FROM items WHERE username = ? AND updated_at > ? ORDER BY updated_at ASC LIMIT ?'
-  ).bind(user, since, limit + 1).all();
+  // Compound (updated_at, id) cursor. A push stamps every item in the batch with
+  // one server timestamp, so paging by timestamp alone drops the tail of a
+  // same-timestamp group larger than one page. When the client supplies since_id,
+  // break ties by id so pagination resumes exactly where it stopped. Older clients
+  // that omit since_id keep the legacy timestamp-only behaviour.
+  const res = sinceId != null
+    ? await env.DB.prepare(
+      'SELECT id, type, parent_id, created_at, updated_at, deleted, iv, ct ' +
+      'FROM items WHERE username = ? AND (updated_at > ? OR (updated_at = ? AND id > ?)) ' +
+      'ORDER BY updated_at ASC, id ASC LIMIT ?'
+    ).bind(user, since, since, sinceId, limit + 1).all()
+    : await env.DB.prepare(
+      'SELECT id, type, parent_id, created_at, updated_at, deleted, iv, ct ' +
+      'FROM items WHERE username = ? AND updated_at > ? ORDER BY updated_at ASC, id ASC LIMIT ?'
+    ).bind(user, since, limit + 1).all();
 
   const rows = res.results || [];
   const more = rows.length > limit;
@@ -196,11 +209,15 @@ async function handlePull(request, env, url, cors) {
     updatedAt: r.updated_at, deleted: r.deleted ? 1 : 0, iv: r.iv, ct: r.ct,
   }));
 
-  // When paginating, advance only as far as the last returned row so the next
-  // pull continues exactly where this one stopped (no gaps, no repeats).
-  const serverTime = more ? page[page.length - 1].updatedAt : Date.now();
+  // Advance the cursor to the last returned row (both parts) while pages remain,
+  // then jump to "now" once fully drained so the next pull only sees newer writes.
+  // (The last row is a raw DB row, so read snake_case `updated_at` — the old code
+  // read `.updatedAt` here, which was undefined and stalled multi-page pulls.)
+  const last = page[page.length - 1];
+  const serverTime = more ? last.updated_at : Date.now();
+  const serverId = more ? last.id : '';
 
-  return json({ server_time: serverTime, items, more }, 200, cors);
+  return json({ server_time: serverTime, server_id: serverId, items, more }, 200, cors);
 }
 
 async function handlePush(request, env, cors) {

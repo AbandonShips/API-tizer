@@ -38,6 +38,16 @@ eqJSON(priceFor('gpt-5.6-luna'), { in: 0.20, out: 1.20 }, 'gpt-5.6-luna price');
 eqJSON(priceFor('claude-opus-5'), { in: 5.00, out: 25.00 }, 'claude-opus-5 price');
 eqJSON(priceFor('claude-fable-5-1'), { in: 10.00, out: 50.00 }, 'claude-fable-5-1 price');
 eqJSON(priceFor('claude-sonnet-5'), { in: 2.00, out: 10.00 }, 'claude-sonnet-5 must precede the generic sonnet fallback');
+// v1.6.0 additions: new flagship generations — each specific pattern must win over its generic family fallback.
+eqJSON(priceFor('gpt-6.1-sol'), { in: 2.00, out: 10.00 }, 'gpt-6.1-sol must precede the generic gpt-6 fallback');
+eqJSON(priceFor('gpt-6-sol'), { in: 2.00, out: 10.00 }, 'gpt-6-sol must precede the generic gpt-6 fallback');
+eqJSON(priceFor('gpt-6-luna'), { in: 0.10, out: 0.50 }, 'gpt-6-luna must precede the generic gpt-6 fallback');
+eqJSON(priceFor('gpt-6'), { in: 10.00, out: 50.00 }, 'bare gpt-6 falls back to the astra flagship rate');
+eqJSON(priceFor('gpt-5.6-sol'), { in: 4.00, out: 20.00 }, 'gpt-5.6-sol repriced 5/30 → 4/20');
+eqJSON(priceFor('claude-opus-5-5'), { in: 4.00, out: 20.00 }, 'claude-opus-5-5 must precede the generic opus fallback');
+eqJSON(priceFor('claude-sonnet-5-5'), { in: 2.00, out: 10.00 }, 'claude-sonnet-5-5 price');
+eqJSON(priceFor('claude-haiku-5-5'), { in: 0.10, out: 0.50 }, 'claude-haiku-5-5 must precede the generic haiku fallback');
+eqJSON(priceFor('grok-4.7'), { in: 2.00, out: 6.00 }, 'grok-4.7 must precede the generic grok-4 pattern');
 ok(priceFor('totally-unknown-model') === null, 'unknown model → null price');
 
 // effectivePrice: an object override wins over the name table

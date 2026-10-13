@@ -11,20 +11,8 @@
 // that timestamp. Records are merged last-write-wins by the server-assigned
 // updated_at, so a phone never has to download the whole history again.
 
-import { encryptJSON, decryptJSON } from './crypto.js';
 import * as db from './db.js';
 import { t } from './i18n.js';
-
-// --- Payload crypto (thin, explicit names for the sync boundary) -----------
-// A "payload" is any JSON value (API keys, settings, a chat turn). It is sealed
-// into an { iv, ct } envelope; a fresh random IV is generated per call inside
-// encryptJSON, and returned alongside the ciphertext.
-export async function encryptPayload(key, value) {
-  return encryptJSON(key, value);          // -> { iv: base64, ct: base64 }
-}
-export async function decryptPayload(key, envelope) {
-  return decryptJSON(key, envelope);       // throws on tamper / wrong key
-}
 
 // --- Endpoint configuration -------------------------------------------------
 // Set your deployed Worker URL here once, or override per-device at runtime via
@@ -154,24 +142,37 @@ export async function runSync(session) {
     const user = session.id;
     const token = session.token;
 
-    // 1) PUSH — upload everything flagged dirty since last time.
+    // 1) PUSH — upload everything flagged dirty since last time, in bounded
+    //    batches so a large backlog stays under the server's per-request cap
+    //    (the worker rejects a push of >5000 items; chunk well below that so an
+    //    account that crossed the limit can still drain instead of 413-looping).
     const dirty = await db.getDirtyItems(user);
-    if (dirty.length) {
-      const res = await api('/api/sync/push', { method: 'POST', token, body: { items: dirty } });
+    const PUSH_CHUNK = 1000;
+    for (let i = 0; i < dirty.length; i += PUSH_CHUNK) {
+      const chunk = dirty.slice(i, i + PUSH_CHUNK);
+      const res = await api('/api/sync/push', { method: 'POST', token, body: { items: chunk } });
       await db.markSynced(user, res.items || []);
     }
 
     // 2) PULL — download only what changed on the server since our last sync.
-    //    Drain pages so a fresh device fully catches up in one run.
+    //    Drain pages so a fresh device fully catches up in one run. The cursor is
+    //    a compound (updated_at, id): one push stamps every item with a single
+    //    server timestamp, so paging by timestamp alone would skip the rest of a
+    //    same-timestamp group once a page boundary fell inside it (silent data
+    //    loss on big re-syncs). The id tie-breaker — persisted next to the
+    //    timestamp — makes pagination resume exactly where it stopped.
     let since = await db.getLastSync(user);
+    let sinceId = await db.getLastSyncId(user);
     let pulled = 0;
     let guard = 0;
     while (true) {
-      const res = await api(`/api/sync/pull?since=${encodeURIComponent(since)}`, { token });
+      const res = await api(`/api/sync/pull?since=${encodeURIComponent(since)}&since_id=${encodeURIComponent(sinceId)}`, { token });
       const items = res.items || [];
       pulled += await db.applyRemoteItems(user, items);
-      since = res.server_time || since;
+      since = res.server_time != null ? res.server_time : since;
+      sinceId = res.server_id != null ? res.server_id : '';
       await db.setLastSync(user, since);
+      await db.setLastSyncId(user, sinceId);
       if (!res.more || items.length === 0 || ++guard > 100) break;
     }
 

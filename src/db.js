@@ -161,8 +161,6 @@ export async function updateChatMeta(user, key, chat) {
   await wrapWrite(reqToPromise((await tx('chats', 'readwrite'))
     .put({ id: chat.id, user, createdAt: chat.createdAt, updatedAt: Date.now(), deleted: 0, dirty: 1, enc })));
 }
-// Back-compat alias.
-export const updateChatTitle = updateChatMeta;
 
 export async function deleteChat(chatId) {
   const db = await openDB();
@@ -420,6 +418,7 @@ export async function importUserData(user, key, chatsArray) {
 
 const META_SETTINGS = (user) => `settings:${user}`;
 const META_LASTSYNC = (user) => `lastSync:${user}`;
+const META_LASTSYNCID = (user) => `lastSyncId:${user}`;
 
 // Read/replace this user's synced settings blob (kept in the `meta` store so it
 // rides along with chats/turns through the same sync pipeline).
@@ -447,6 +446,18 @@ export async function getLastSync(user) {
 
 export async function setLastSync(user, ts) {
   await reqToPromise((await tx('meta', 'readwrite')).put({ key: META_LASTSYNC(user), value: ts }));
+}
+
+// Tie-breaker half of the sync cursor: the id of the last row consumed at the
+// `lastSync` timestamp. Paired with getLastSync so a same-timestamp group that
+// spans a page boundary is drained fully (see sync.js runSync pull loop).
+export async function getLastSyncId(user) {
+  const row = await reqToPromise((await tx('meta', 'readonly')).get(META_LASTSYNCID(user)));
+  return row?.value || '';
+}
+
+export async function setLastSyncId(user, id) {
+  await reqToPromise((await tx('meta', 'readwrite')).put({ key: META_LASTSYNCID(user), value: id == null ? '' : String(id) }));
 }
 
 // Collect every locally-changed record for a user as wire items:
