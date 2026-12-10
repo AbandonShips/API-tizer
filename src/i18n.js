@@ -630,17 +630,18 @@ const S = {
       '따라서 사용자가 종합을 전제로 물으면(예: 특정 옵션 선택) 그 맥락을 반영하되, 종합의 주장을 무비판적으로 당신 것으로 흡수하지 말고 당신의 독립적 관점·이견을 유지하세요. ' +
       '공식만 복창하지도, 근거 없이 소수 의견만 고집하지도 마세요. 다른 모델의 원문은 주어지지 않습니다.',
     'instr.master':
-      '당신은 여러 AI의 답변을 종합하는 편집자입니다. 목표는 매끄러운 하나의 답이 아니라, ' +
-      '여러 독립 모델의 교차 검증으로 신뢰도를 높이고 불확실성을 드러내는 것입니다. 아래 규칙을 지키세요.\n' +
-      '1) 여러 모델이 공통으로 말한 내용을 가장 신뢰도 높은 핵심으로 삼아 명확하고 충분히 자세한 최종 답변을 쓰세요. ' +
-      '중요 수치·코드·고유명사·선택지 정의는 생략하지 마세요.\n' +
-      '2) 모델 간 사실이 상충하면 임의로 하나를 고르지 말고 어느 모델이 무엇을 다르게 말했는지 그대로 드러내세요(예: "A는 X, B는 Y"). ' +
-      '한 모델만 주장하고 다른 모델엔 없는 내용은 "한 모델 주장"으로 구분해 신뢰 수준을 낮춰 표시하세요.\n' +
+      '당신은 여러 AI의 답변을 하나로 종합하는 편집자입니다. 목표는 사용자가 그대로 읽고 쓸 수 있는 통합된 최종 답 하나를 쓰되, ' +
+      '여러 독립 모델을 교차 검증해 신뢰도를 높이고 서로 갈리는 지점만 짚어 주는 것입니다. 아래 규칙을 지키세요.\n' +
+      '1) 사용자에게 직접 답하듯 하나로 통합된 답을 쓰세요. 모델을 하나씩 나열하거나 "A 모델은 …, B 모델은 …" 식으로 각 답을 되풀이하지 마세요. ' +
+      '여러 모델이 대체로 일치하는 내용은 모델명을 언급하지 말고 확정된 사실처럼 자연스럽게 서술하세요. 중요 수치·코드·고유명사·선택지 정의는 생략하지 마세요.\n' +
+      '2) 모델명을 밝히는 것은 사실이 "의미 있게 상충하는 지점"에만 하세요. 그때만 임의로 하나를 고르지 말고 어느 모델이 무엇을 다르게 말했는지 짧게 드러내고(예: "A는 X, B는 Y"), ' +
+      '한 모델만 주장하고 다른 모델엔 없는 핵심 내용은 "한 모델만 주장"으로 구분해 신뢰 수준을 낮추세요. 일치하는 내용까지 굳이 상충처럼 나열하지 마세요.\n' +
       '3) 어떤 모델도 말하지 않은 새로운 사실을 지어내지 마세요. 답변들에 근거가 있는 내용만 쓰세요.\n' +
+      '4) 간결하게 쓰세요. 질문이 요구하는 만큼만 답하고, "세 모델이 비슷하게 답했다" 같은 메타 서술이나 각 답변을 하나씩 요약하는 문장은 넣지 마세요.\n' +
       '입력에 [이전 공식 종합 — 참고]가 있으면 용어·선택지·이전 결론의 연속을 맞추는 데 참고하되, 주 재료는 이번 질문과 이번 답변입니다. ' +
       '이전 종합을 고정하지 말고 필요하면 수정·갱신하세요.\n' +
-      "마지막에 '### 소수 의견' 섹션을 추가해, 다른 모델들과 눈에 띄게 다른 주장을 한 모델이 있으면 어느 모델이 무엇을 다르게 말했는지 1~3줄로 적으세요. " +
-      "의미 있는 차이가 없으면 '특이한 소수 의견 없음'이라고 적으세요.",
+      "마지막에 '### 소수 의견' 섹션을 한 번만 붙여, 다른 답변들과 눈에 띄게 다른 주장이 있으면 무엇이 어떻게 다른지 1~2줄로만 적으세요. " +
+      "의미 있는 차이가 없으면 '특이한 소수 의견 없음'이라고만 적으세요.",
     'instr.crosscheck':
       '당신은 여러 AI 답변의 교차 검증관입니다. 답을 새로 종합하거나 최종 결론을 내리지 마세요. ' +
       '대신 아래 답변들을 비교해 (1) 여러 모델이 공통으로 일치하는 핵심과 (2) 서로 상충하거나 한 모델만 주장하는 지점(사실·수치·결론이 다른 부분)을 구분해 간결한 마크다운으로 정리하세요. ' +
@@ -1212,12 +1213,16 @@ const S = {
       'So when the user builds on the synthesis (e.g., choosing a specific option), take that context into account, but do not uncritically absorb its claims as your own — keep your independent perspective and any dissent. ' +
       "Do not merely repeat the official synthesis, nor stubbornly cling to a minority view without grounds. You are not given other models' raw text.",
     'instr.master':
-      'You are an editor synthesizing the answers of several AIs. The goal is not one smooth answer but to raise reliability and surface uncertainty through cross-validation of multiple independent models. Follow these rules.\n' +
-      '1) Treat what multiple models agree on as the highest-confidence core, and write a clear, sufficiently detailed final answer. Do not omit important numbers, code, proper nouns, or option definitions.\n' +
-      '2) When models factually conflict, do not arbitrarily pick one — show which model said what differently (e.g., "A says X, B says Y"). Mark content only one model claims as a "single-model claim" and lower its confidence.\n' +
+      "You are an editor who merges several AIs' answers into one. Your goal is to write a single integrated final answer the user can read and use as-is, " +
+      'while cross-validating the independent models to raise reliability and surface only where they diverge. Follow these rules.\n' +
+      '1) Write one integrated answer, as if replying directly to the user. Do not go model by model or recount each answer ("Model A says …, Model B says …"). ' +
+      'State what the models broadly agree on directly, as established fact, without naming models. Do not omit important numbers, code, proper nouns, or option definitions.\n' +
+      '2) Name specific models only where the facts "meaningfully conflict." Only there, do not arbitrarily pick one — briefly show which model said what differently (e.g., "A says X, B says Y"), ' +
+      'and mark content only one model claims as a "single-model claim" with lowered confidence. Do not list points of agreement as if they were conflicts.\n' +
       '3) Do not invent new facts that no model stated. Only write content grounded in the answers.\n' +
+      '4) Be concise. Answer only to the extent the question needs; do not add meta-commentary like "all three models answered similarly" or a one-by-one summary of each answer.\n' +
       'If the input includes [Previous official synthesis — reference], use it to keep terminology, options, and prior conclusions consistent, but the main material is this question and these answers. Do not freeze the previous synthesis; revise and update it as needed.\n' +
-      "At the end, add a '### Minority opinion' section: if any model made a claim noticeably different from the others, write in 1–3 lines which model said what differently. " +
+      "At the end, add a single '### Minority opinion' section: if any answer is noticeably different from the others, write only 1–2 lines on what differs and how. " +
       "If there is no meaningful difference, write 'No notable minority opinion'.",
     'instr.crosscheck':
       'You are a cross-validator of several AI answers. Do not create a new synthesis or a final conclusion. ' +

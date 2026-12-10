@@ -2317,6 +2317,7 @@ async function runCrossCheck(turn, aggregator, selectedModels, signal) {
       streamChat(aggregator, messages, {
         signal,
         maxTokens: settings.maxTokens,
+        cacheKey: cacheKeyFor('crosscheck'),
         onRetry: (attempt, delay) => {
           if (turn.crossCheck !== cc || cc.status !== 'streaming' || cc.text) return;
           const b = document.getElementById(`body-${turn.id}-crosscheck`);
@@ -2742,6 +2743,16 @@ function latestSuccessfulMasterBefore(beforeTurn) {
 }
 
 /**
+ * Stable prompt-cache routing key for the current chat + a role, so same-prefix requests (a
+ * chat's system + growing history, or its master / cross-check / compaction) route to the same
+ * provider-side cache and lift the cache-hit rate. undefined before any chat exists. Only
+ * OpenAI and Grok consume it (as prompt_cache_key); see src/providers.js.
+ */
+function cacheKeyFor(role) {
+  return currentChat && currentChat.id ? `${currentChat.id}:${role}` : undefined;
+}
+
+/**
  * System layers: optional L0 core, exclusive taste (chat > global), optional RICH.
  * @param {'model'|'master'} kind — model gets CONTINUITY_INSTRUCTION; master gets MASTER_INSTRUCTION later.
  */
@@ -2934,6 +2945,7 @@ async function runCompaction(signal) {
     summary = await streamChat(summarizer, messages, {
       signal: signal || new AbortController().signal,
       maxTokens: settings.maxTokens,
+      cacheKey: cacheKeyFor('compaction'),
     });
   } catch (err) {
     document.querySelector('.inline-notice-layer')?.remove();
@@ -3277,6 +3289,7 @@ async function runModel(turn, model, signal) {
       signal,
       webSearch: useSearch,
       maxTokens: settings.maxTokens,
+      cacheKey: cacheKeyFor(model.id),
       onRetry: (attempt, delay) => {
         if (resp._gen !== respGen || resp.status !== 'streaming' || resp.text) return;
         const b = document.getElementById(`body-${turn.id}-${model.id}`);
@@ -3508,6 +3521,7 @@ async function runMaster(turn, master, modelsForBlock, signal) {
       const streamP = streamChat(master, messages, {
         signal,
         maxTokens: settings.maxTokens,
+        cacheKey: cacheKeyFor('master'),
         onRetry: (attempt, delay) => {
           if (turn._masterGen !== masterGen || turn.master.status !== 'streaming' || turn.master.text) return;
           const b = document.getElementById(`body-${turn.id}-master`);

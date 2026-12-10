@@ -101,13 +101,18 @@ function openAIContent(m) {
   return parts;
 }
 
-async function streamOpenAICompatible(model, messages, { signal, onChunk, onCitations, onActivity }) {
+async function streamOpenAICompatible(model, messages, { signal, onChunk, onCitations, onActivity, cacheKey }) {
   const base = (model.baseUrl || '').replace(/\/$/, '');
   const body = {
     model: model.model,
     messages: messages.map((m) => ({ role: m.role, content: openAIContent(m) })),
     stream: true,
   };
+  // Prompt caching: OpenAI and xAI Grok automatically cache long prompt prefixes and bill the
+  // reused tokens at a fraction of the base input rate. A stable prompt_cache_key routes a
+  // chat's same-prefix requests (its system + growing history) to the same cache to lift the
+  // hit rate — xAI recommends it explicitly. Skip local servers, which may reject the field.
+  if (cacheKey && model.type !== 'local') body.prompt_cache_key = cacheKey;
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
     signal,
@@ -163,7 +168,7 @@ function responsesInput(messages) {
   return items;
 }
 
-async function streamOpenAIResponses(model, messages, { signal, onChunk, onCitations, onActivity }) {
+async function streamOpenAIResponses(model, messages, { signal, onChunk, onCitations, onActivity, cacheKey }) {
   const base = (model.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
   const instructions = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
   const res = await fetch(`${base}/responses`, {
@@ -178,6 +183,8 @@ async function streamOpenAIResponses(model, messages, { signal, onChunk, onCitat
       ...(instructions ? { instructions } : {}),
       tools: [{ type: 'web_search' }],
       input: responsesInput(messages),
+      // Route same-prefix requests to the same prompt cache (see streamOpenAICompatible).
+      ...(cacheKey ? { prompt_cache_key: cacheKey } : {}),
       stream: true,
     }),
   });
@@ -246,6 +253,13 @@ async function streamAnthropic(model, messages, { signal, onChunk, onCitations, 
     max_tokens: maxTokens && maxTokens > 0 ? maxTokens : 8192,
     ...(system ? { system } : {}),
     messages: convo,
+    // Prompt caching (now GA — no beta header needed): a single top-level ephemeral
+    // cache_control turns on automatic caching, so Claude caches the longest stable prefix
+    // (tools → system → earlier turns) and advances the breakpoint as the conversation grows.
+    // Cache reads cost ~0.1× base input (0.05× on Sonnet/Opus 5.5), so this chat's re-sent
+    // system + history — and the master/cross-check reusing them — get much cheaper on
+    // follow-ups. Below a model's minimum cacheable length it's a silent no-op.
+    cache_control: { type: 'ephemeral' },
     stream: true,
   };
   if (webSearch) {
@@ -257,7 +271,10 @@ async function streamAnthropic(model, messages, { signal, onChunk, onCitations, 
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': model.apiKey,
-      'anthropic-version': '2023-06-01',
+      // 2026-10-21 is the current API version. It removes temperature/top_p/top_k (this app
+      // sends none) and keeps the app aligned with the docs that enable top-level automatic
+      // prompt caching above. The streaming event shapes this parser reads are unchanged.
+      'anthropic-version': '2026-10-21',
       'anthropic-dangerous-direct-browser-access': 'true',
     },
     body: JSON.stringify(body),
@@ -314,11 +331,15 @@ async function streamGemini(model, messages, { signal, onChunk, onCitations, web
     .filter((m) => m.role !== 'system')
     .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: geminiParts(m) }));
 
+  // Prompt caching on Gemini is implicit and automatic (Gemini 2.5+, incl. 3.x/4.x): a shared
+  // leading prefix is cached and discounted (≈95% off on Gemini 4, 90% on 3.x) with no setup
+  // and no cache-write fee. Keeping the systemInstruction + contents order stable (as here) is
+  // all that's needed to benefit — there is no request field to toggle it.
   const body = {
     ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
     contents,
   };
-  // Google Search grounding via the google_search tool (Gemini 2.x and 3.x).
+  // Google Search grounding via the google_search tool (Gemini 2.x, 3.x and 4.x).
   if (webSearch) body.tools = [{ google_search: {} }];
 
   const url = `${base}/models/${encodeURIComponent(model.model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(model.apiKey)}`;
@@ -342,6 +363,9 @@ async function streamGemini(model, messages, { signal, onChunk, onCitations, web
       const cand = json.candidates?.[0];
       const parts = cand?.content?.parts || [];
       for (const p of parts) {
+        // Skip "thought" parts: Gemini 3.x/4.x reason by default, so if thought summaries are
+        // ever surfaced (p.thought === true) they must not be mixed into the visible answer.
+        if (p.thought) continue;
         if (p.text) { full += p.text; onChunk?.(p.text, full); }
       }
       const chunks = cand?.groundingMetadata?.groundingChunks;

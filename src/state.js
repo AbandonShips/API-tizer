@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 
 // App version — shown on the login screen (index.html #authVersion). Keep in sync with
 // the README "변경 사항" changelog heading.
-export const APP_VERSION = 'v1.6.0';
+export const APP_VERSION = 'v1.6.1';
 
 export const MODEL_META = {
   openai: { label: 'ChatGPT', color: 'var(--openai)', apiConsoleUrl: 'https://platform.openai.com/api-keys' },
@@ -18,11 +18,14 @@ export const MAX_LOCAL = 3;
 
 export const MODEL_PRESETS = {
   openai: [
-    { model: 'gpt-6-astra', label: 'GPT-6 Astra', priceIn: 10, priceOut: 50, vision: true },
+    { model: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', priceIn: 8, priceOut: 40, vision: true },
+    { model: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', priceIn: 2, priceOut: 10, vision: true },
     { model: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', priceIn: 2, priceOut: 10, vision: true },
+    { model: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', priceIn: 1, priceOut: 5, vision: true },
+    { model: 'gpt-6-astra', label: 'GPT-6 Astra', priceIn: 10, priceOut: 50, vision: true },
     { model: 'gpt-6-sol', label: 'GPT-6 Sol', priceIn: 2, priceOut: 10, vision: true },
     { model: 'gpt-6-luna', label: 'GPT-6 Luna', priceIn: 0.1, priceOut: 0.5, vision: true },
-    { model: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', priceIn: 4, priceOut: 20, vision: true },
+    { model: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', priceIn: 5, priceOut: 30, vision: true },
     { model: 'gpt-5.6-terra', label: 'GPT-5.6 Terra', priceIn: 2, priceOut: 12, vision: true },
     { model: 'gpt-5.6-luna', label: 'GPT-5.6 Luna', priceIn: 0.2, priceOut: 1.2, vision: true },
     { model: 'gpt-5.5', label: 'GPT-5.5', priceIn: 5, priceOut: 30, vision: true },
@@ -33,6 +36,7 @@ export const MODEL_PRESETS = {
     { model: 'gpt-5.4-nano', label: 'GPT-5.4 nano', priceIn: 0.2, priceOut: 1.25, vision: true },
   ],
   anthropic: [
+    { model: 'claude-fable-5-2', label: 'Claude Fable 5.2', priceIn: 8, priceOut: 40, vision: true },
     { model: 'claude-fable-5-1', label: 'Claude Fable 5.1', priceIn: 10, priceOut: 50, vision: true },
     { model: 'claude-opus-5-5', label: 'Claude Opus 5.5', priceIn: 4, priceOut: 20, vision: true },
     { model: 'claude-opus-5', label: 'Claude Opus 5', priceIn: 5, priceOut: 25, vision: true },
@@ -44,14 +48,11 @@ export const MODEL_PRESETS = {
     { model: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', priceIn: 1, priceOut: 5, vision: true },
   ],
   gemini: [
+    { model: 'gemini-4-carbon', label: 'Gemini 4 Carbon', priceIn: 4, priceOut: 20, vision: true },
+    { model: 'gemini-4-neon', label: 'Gemini 4 Neon', priceIn: 3, priceOut: 15, vision: true },
+    { model: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', priceIn: 1.5, priceOut: 7.5, vision: true },
     { model: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', priceIn: 1.5, priceOut: 7.5, vision: true },
-    { model: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', priceIn: 1.5, priceOut: 7.5, vision: true },
-    { model: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', priceIn: 1.5, priceOut: 7.5, vision: true },
-    { model: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', priceIn: 1.5, priceOut: 9, vision: true },
     { model: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', priceIn: 0.3, priceOut: 2.5, vision: true },
-    { model: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', priceIn: 2, priceOut: 12, vision: true },
-    { model: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', priceIn: 0.25, priceOut: 1.5, vision: true },
-    { model: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview', priceIn: 0.5, priceOut: 3, vision: true },
     { model: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', priceIn: 1.25, priceOut: 10, vision: true },
     { model: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', priceIn: 0.3, priceOut: 2.5, vision: true },
     { model: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', priceIn: 0.1, priceOut: 0.4, vision: true },
@@ -85,7 +86,7 @@ export function defaultSettings() {
     models: [
       { id: 'openai', type: 'openai', label: 'ChatGPT', apiKey: '', baseUrl: 'https://api.openai.com/v1', model: 'gpt-6-luna', enabled: true, vision: true, priceIn: 0.1, priceOut: 0.5 },
       { id: 'anthropic', type: 'anthropic', label: 'Claude', apiKey: '', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', enabled: true, vision: true, priceIn: 2, priceOut: 10 },
-      { id: 'gemini', type: 'gemini', label: 'Gemini', apiKey: '', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3.8-flash', enabled: true, vision: true, priceIn: 1.5, priceOut: 7.5 },
+      { id: 'gemini', type: 'gemini', label: 'Gemini', apiKey: '', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-4-hydrogen', enabled: true, vision: true, priceIn: 1.5, priceOut: 7.5 },
       { id: 'grok', type: 'grok', label: 'Grok', apiKey: '', baseUrl: 'https://api.x.ai/v1', model: 'grok-4.7', enabled: true, vision: true, priceIn: 2, priceOut: 6 },
     ],
   };
@@ -147,14 +148,17 @@ export const IMAGE_TOKEN_ESTIMATE = 1000;
 // Order matters: more specific patterns first.
 const PRICING = [
   // OpenAI
+  [/gpt-6\.2-sol/i, 2.00, 10.00],
+  [/gpt-6\.2-astra|gpt-6\.2/i, 8.00, 40.00],
   [/gpt-6-astra/i, 10.00, 50.00],
+  [/gpt-6\.1-terra/i, 1.00, 5.00],
   [/gpt-6\.1-sol|gpt-6\.1/i, 2.00, 10.00],
   [/gpt-6-luna/i, 0.10, 0.50],
   [/gpt-6-sol/i, 2.00, 10.00],
   [/gpt-6/i, 10.00, 50.00],
   [/gpt-5\.6-terra/i, 2.00, 12.00],
   [/gpt-5\.6-luna/i, 0.20, 1.20],
-  [/gpt-5\.6-sol|gpt-5\.6/i, 4.00, 20.00],
+  [/gpt-5\.6-sol|gpt-5\.6/i, 5.00, 30.00],
   [/gpt-5\.5-pro/i, 30.00, 180.00],
   [/gpt-5\.5/i, 5.00, 30.00],
   [/gpt-5\.4-pro/i, 30.00, 180.00],
@@ -165,6 +169,7 @@ const PRICING = [
   [/chat-latest/i, 5.00, 30.00],
   [/o4-mini|o3-mini/i, 1.10, 4.40],
   // Anthropic
+  [/claude-fable-5-2|claude-mythos-5-2/i, 8.00, 40.00],
   [/claude-fable-5|claude-mythos-5/i, 10.00, 50.00],
   [/claude-haiku-5-5/i, 0.10, 0.50],
   [/claude.*haiku|haiku/i, 1.00, 5.00],
@@ -173,6 +178,9 @@ const PRICING = [
   [/claude-sonnet-5/i, 2.00, 10.00],
   [/claude.*sonnet|claude-3-7|sonnet/i, 3.00, 15.00],
   // Gemini
+  [/gemini-4-carbon/i, 4.00, 20.00],
+  [/gemini-4-neon/i, 3.00, 15.00],
+  [/gemini-4-hydrogen/i, 1.50, 7.50],
   [/gemini-3\.8-flash/i, 1.50, 7.50],
   [/gemini-3\.7-flash/i, 1.50, 7.50],
   [/gemini-3\.6-flash/i, 1.50, 7.50],

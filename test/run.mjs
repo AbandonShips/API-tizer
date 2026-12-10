@@ -43,11 +43,20 @@ eqJSON(priceFor('gpt-6.1-sol'), { in: 2.00, out: 10.00 }, 'gpt-6.1-sol must prec
 eqJSON(priceFor('gpt-6-sol'), { in: 2.00, out: 10.00 }, 'gpt-6-sol must precede the generic gpt-6 fallback');
 eqJSON(priceFor('gpt-6-luna'), { in: 0.10, out: 0.50 }, 'gpt-6-luna must precede the generic gpt-6 fallback');
 eqJSON(priceFor('gpt-6'), { in: 10.00, out: 50.00 }, 'bare gpt-6 falls back to the astra flagship rate');
-eqJSON(priceFor('gpt-5.6-sol'), { in: 4.00, out: 20.00 }, 'gpt-5.6-sol repriced 5/30 → 4/20');
+eqJSON(priceFor('gpt-5.6-sol'), { in: 5.00, out: 30.00 }, 'gpt-5.6-sol — official $5/$30 (earlier $4/$20 corrected in v1.6.1)');
 eqJSON(priceFor('claude-opus-5-5'), { in: 4.00, out: 20.00 }, 'claude-opus-5-5 must precede the generic opus fallback');
 eqJSON(priceFor('claude-sonnet-5-5'), { in: 2.00, out: 10.00 }, 'claude-sonnet-5-5 price');
 eqJSON(priceFor('claude-haiku-5-5'), { in: 0.10, out: 0.50 }, 'claude-haiku-5-5 must precede the generic haiku fallback');
 eqJSON(priceFor('grok-4.7'), { in: 2.00, out: 6.00 }, 'grok-4.7 must precede the generic grok-4 pattern');
+// v1.6.1 additions: GPT-6.2 / GPT-6.1 Terra, Gemini 4 generation, Claude Fable 5.2 — specific patterns must win over family fallbacks.
+eqJSON(priceFor('gpt-6.2-astra'), { in: 8.00, out: 40.00 }, 'gpt-6.2-astra must precede the generic gpt-6.2/gpt-6 fallback');
+eqJSON(priceFor('gpt-6.2-sol'), { in: 2.00, out: 10.00 }, 'gpt-6.2-sol must precede gpt-6.2-astra');
+eqJSON(priceFor('gpt-6.2'), { in: 8.00, out: 40.00 }, 'bare gpt-6.2 falls back to the astra flagship rate');
+eqJSON(priceFor('gpt-6.1-terra'), { in: 1.00, out: 5.00 }, 'gpt-6.1-terra must precede the generic gpt-6.1 fallback');
+eqJSON(priceFor('gemini-4-carbon'), { in: 4.00, out: 20.00 }, 'gemini-4-carbon price');
+eqJSON(priceFor('gemini-4-neon'), { in: 3.00, out: 15.00 }, 'gemini-4-neon price');
+eqJSON(priceFor('gemini-4-hydrogen'), { in: 1.50, out: 7.50 }, 'gemini-4-hydrogen price');
+eqJSON(priceFor('claude-fable-5-2'), { in: 8.00, out: 40.00 }, 'claude-fable-5-2 must precede the generic claude-fable-5 fallback');
 ok(priceFor('totally-unknown-model') === null, 'unknown model → null price');
 
 // effectivePrice: an object override wins over the name table
