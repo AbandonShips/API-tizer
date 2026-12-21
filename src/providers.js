@@ -38,13 +38,43 @@ export function errorDetail(bodyText) {
   } catch { return bodyText; }
 }
 
-// Billing/quota exhaustion is NOT a key or transient problem: xAI reports it as
-// HTTP 402/403 permission-denied ("used all available credits or reached its
-// monthly spending limit"). Detect it so the UI can point at billing instead.
+// Billing/credit exhaustion and spend caps are a HARD stop — not a key problem and not a
+// transient rate limit, so retrying only wastes time and makes it look like a hang/timeout.
+// Each provider signals it differently (confirmed against their Dec 2026 docs):
+//   OpenAI   : HTTP 429 with error.type/code "insufficient_quota" ("You exceeded your current
+//              quota, please check your plan and billing details"). 429 is ALSO the rate-limit
+//              code, so we treat it as billing ONLY when the credit/quota markers are present.
+//   Anthropic: HTTP 400 invalid_request_error "Your credit balance is too low to access the
+//              Anthropic API" (or a self-set usage limit); payment issues can also be 402.
+//   xAI Grok : HTTP 402, or 403 permission-denied "used all available credits or reached its
+//              monthly spending limit".
+//   Gemini   : a plain per-minute 429 RESOURCE_EXHAUSTED is a transient rate limit (keep
+//              retrying); only an explicit credit/billing marker is treated as a hard stop.
+// Status-gated (402, or markers on 400/403/429) so a stray "credit" word in a 5xx body is
+// never misread as billing.
+const BILLING_MARKERS = /permission-denied|used all available credits|spend(?:ing)? limit|organization_spend_limit|out of credit|credit[_ ]balance|balance is too low|too low to access|insufficient[_ ]quota|exceeded your current quota|purchase credits|plans? ?& ?billing/i;
 export function isBillingExhausted(status, detail) {
-  if (status === 402) return true;
-  if (status !== 403) return false;
-  return /permission-denied|used all available credits|spending limit|out of credit|credit balance|insufficient_quota|billing/i.test(detail || '');
+  if (status === 402) return true; // Payment Required — unambiguous
+  if (status !== 400 && status !== 403 && status !== 429) return false;
+  return BILLING_MARKERS.test(detail || '');
+}
+
+// True when an error (the object readError throws, or a plain message string) is a billing/credit
+// stop — so the retry loop can skip it and the UI can show a "top up credits" message + pill.
+export function isBillingError(err) {
+  if (err && typeof err === 'object' && err.billing === true) return true;
+  return BILLING_MARKERS.test(String(err?.message || err || ''));
+}
+
+// Per-provider "you're out of credits" guidance pointing at the right top-up/billing console.
+function billingHint(model) {
+  switch (model?.type) {
+    case 'openai': return t('ext.billing_openai');
+    case 'anthropic': return t('ext.billing_anthropic');
+    case 'gemini': return t('ext.billing_gemini');
+    case 'grok': return t('ext.billing_grok');
+    default: return t('ext.billing_generic');
+  }
 }
 
 // Auth/billing failures must NOT trigger the Grok chat-completions fallback: the
@@ -53,21 +83,24 @@ export function isBillingExhausted(status, detail) {
 // issues (e.g. a deprecated endpoint answering 404/410).
 const NO_GROK_FALLBACK_ERR = /HTTP 40[13]\b|invalid api key|incorrect api key|unauthorized|permission-denied|used all available credits|spending limit/i;
 export function isGrokFallbackable(err) {
+  if (isBillingError(err)) return false; // out of credits → the plain-chat retry fails identically
   return !NO_GROK_FALLBACK_ERR.test(String(err?.message || err || ''));
 }
 
 async function readError(response, model) {
-  let detail = '';
-  try {
-    const text = await response.text();
-    try { detail = errorDetail(text); }
-    catch { detail = text; }
-  } catch { /* ignore */ }
+  let text = '';
+  try { text = await response.text(); } catch { /* ignore */ }
+  const detail = errorDetail(text); // errorDetail never throws — it falls back to the raw body
+  // Test the RAW body (it also carries stable type/code fields like "insufficient_quota") so a
+  // billing stop is caught even when the human message is generic.
+  const billing = isBillingExhausted(response.status, text || detail);
   let msg = `HTTP ${response.status} ${response.statusText}${detail ? ' — ' + detail.slice(0, 300) : ''}`;
-  if (isBillingExhausted(response.status, detail)) {
-    msg += ' · ' + (model?.type === 'grok' ? t('ext.billing_grok') : t('ext.billing_generic'));
-  }
-  return msg;
+  if (billing) msg += ' · ' + billingHint(model);
+  const err = new Error(msg);
+  err.status = response.status;
+  err.billing = billing;
+  err.provider = model?.type;
+  return err;
 }
 
 // Split a data URL (data:image/png;base64,XXXX) into mime + base64 payload.
@@ -122,7 +155,7 @@ async function streamOpenAICompatible(model, messages, { signal, onChunk, onCita
     },
     body: JSON.stringify(body),
   });
-  if (!res.ok || !res.body) throw new Error(await readError(res, model));
+  if (!res.ok || !res.body) throw await readError(res, model);
 
   let full = '';
   let citations = null;
@@ -188,7 +221,7 @@ async function streamOpenAIResponses(model, messages, { signal, onChunk, onCitat
       stream: true,
     }),
   });
-  if (!res.ok || !res.body) throw new Error(await readError(res, model));
+  if (!res.ok || !res.body) throw await readError(res, model);
 
   let full = '';
   const cites = [];
@@ -279,7 +312,7 @@ async function streamAnthropic(model, messages, { signal, onChunk, onCitations, 
     },
     body: JSON.stringify(body),
   });
-  if (!res.ok || !res.body) throw new Error(await readError(res, model));
+  if (!res.ok || !res.body) throw await readError(res, model);
 
   let full = '';
   const cites = [];
@@ -349,7 +382,7 @@ async function streamGemini(model, messages, { signal, onChunk, onCitations, web
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok || !res.body) throw new Error(await readError(res, model));
+  if (!res.ok || !res.body) throw await readError(res, model);
 
   let full = '';
   let citations = null;
@@ -461,7 +494,9 @@ export async function streamChat(model, messages, opts = {}) {
       err = e;
     }
     const msg = String(err?.message || err);
-    const retryable = msg === EMPTY_RESP || RETRYABLE_ERR.test(msg);
+    // Billing/credit stops never retry — the next attempt uses the same key/balance and fails
+    // identically (and the 429 ones would otherwise look like a timeout to the user).
+    const retryable = !err?.billing && (msg === EMPTY_RESP || RETRYABLE_ERR.test(msg));
     errs.push(msg);
     // Stop once tokens started (avoid duplicates), on abort, on the last attempt, or for a
     // non-transient error. When retries are exhausted with multiple distinct errors, combine.

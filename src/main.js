@@ -22,7 +22,7 @@ import {
   encryptJSON, decryptJSON, deriveKey, randomBytes, toB64, fromB64, PBKDF2_ITERATIONS,
 } from './crypto.js';
 import { runSync, isConfigured as syncConfigured, getEndpoint, setEndpoint, serverLogin, serverChangePassword } from './sync.js';
-import { streamChat, supportsWebSearch } from './providers.js';
+import { streamChat, supportsWebSearch, isBillingError } from './providers.js';
 import { renderMarkdown } from './markdown.js';
 import { createShareLink, loadShareFromLocation, isShareUrl } from './share.js';
 import { t, getLang, setLang, applyI18n, onLangChange } from './i18n.js';
@@ -2121,7 +2121,7 @@ function applyRespToBody(body, resp, turn, key) {
     return;
   }
   if (resp.status === 'error') {
-    body.innerHTML = `<span class="card-status status-err">⚠ ${escapeText(resp.error || t('common.error'))}</span>`;
+    body.innerHTML = `<span class="card-status status-err">⚠ ${escapeWithLinks(resp.error || t('common.error'))}</span>`;
     return;
   }
   // done
@@ -2138,6 +2138,7 @@ function modelProgressLabel(resp) {
   if (resp.status === 'streaming') return t('statuslabel.streaming');
   if (resp.status === 'done') return t('statuslabel.done');
   if (resp.status === 'error') {
+    if (isBillingError(resp.error)) return t('statuslabel.billing');
     if (isTimeoutError(resp.error)) return t('statuslabel.timeout');
     return isAbortError(resp.error) ? t('statuslabel.aborted') : t('statuslabel.error');
   }
@@ -2507,6 +2508,22 @@ function linkifyRefs(body, citations) {
 
 function escapeText(s) {
   const d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+}
+
+// Escape text for HTML, turning bare http(s) URLs into safe clickable links. Used for error
+// messages so a billing/console "top up credits" link is one tap away instead of plain text.
+function escapeWithLinks(s) {
+  const str = String(s == null ? '' : s);
+  const re = /(https?:\/\/[^\s<>"')]+)/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(str))) {
+    out += escapeText(str.slice(last, m.index));
+    const url = escapeText(m[1]);
+    out += `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+    last = m.index + m[1].length;
+  }
+  out += escapeText(str.slice(last));
+  return out;
 }
 
 function turnModels(turn) {

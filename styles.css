@@ -352,7 +352,8 @@ body.theme-light button.brand:hover span { color: var(--accent); }
 .card-body { padding: 12px 14px; overflow-x: auto; }
 .card-body.streaming::after { content: "▋"; animation: blink 1s steps(2) infinite; color: var(--accent); }
 @keyframes blink { 50% { opacity: 0; } }
-.card-status { font-size: 11px; padding: 2px 8px; border-radius: 999px; white-space: pre-line; line-height: 1.7; }
+.card-status { font-size: 11px; padding: 2px 8px; border-radius: 999px; white-space: pre-line; line-height: 1.7; overflow-wrap: anywhere; }
+.card-status a { color: inherit; text-decoration: underline; }
 .status-wait { color: var(--muted); }
 .status-err { color: var(--danger); }
 .status-pending { color: var(--muted); }

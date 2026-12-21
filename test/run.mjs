@@ -14,7 +14,7 @@ globalThis.navigator ??= { language: 'ko' };
 
 import { priceFor, effectivePrice, estimateCost, estimateTokens, checkPricingConsistency } from '../src/state.js';
 import { masterVerdict, similaritySignal, buildShareSnapshot } from '../src/analysis.js';
-import { errorDetail, isBillingExhausted, isGrokFallbackable } from '../src/providers.js';
+import { errorDetail, isBillingExhausted, isGrokFallbackable, isBillingError } from '../src/providers.js';
 import { renderMarkdown } from '../src/markdown.js';
 
 let passed = 0, failed = 0;
@@ -57,6 +57,10 @@ eqJSON(priceFor('gemini-4-carbon'), { in: 4.00, out: 20.00 }, 'gemini-4-carbon p
 eqJSON(priceFor('gemini-4-neon'), { in: 3.00, out: 15.00 }, 'gemini-4-neon price');
 eqJSON(priceFor('gemini-4-hydrogen'), { in: 1.50, out: 7.50 }, 'gemini-4-hydrogen price');
 eqJSON(priceFor('claude-fable-5-2'), { in: 8.00, out: 40.00 }, 'claude-fable-5-2 must precede the generic claude-fable-5 fallback');
+// v1.6.3 additions: GPT-6.3 Astra (new flagship) and Gemini Helium (new fast default).
+eqJSON(priceFor('gpt-6.3-astra'), { in: 8.00, out: 40.00 }, 'gpt-6.3-astra must precede the generic gpt-6 fallback');
+eqJSON(priceFor('gpt-6.3'), { in: 8.00, out: 40.00 }, 'bare gpt-6.3 falls back to the astra flagship rate');
+eqJSON(priceFor('gemini-helium'), { in: 1.50, out: 7.50 }, 'gemini-helium price (not caught by the generic gemini flash/pro fallbacks)');
 ok(priceFor('totally-unknown-model') === null, 'unknown model → null price');
 
 // effectivePrice: an object override wins over the name table
@@ -99,12 +103,24 @@ ok(isBillingExhausted(403, 'permission-denied — Your team T has either used al
 ok(isBillingExhausted(403, 'Incorrect API key provided') === false, 'plain 403 without billing words → not billing');
 ok(isBillingExhausted(402, 'anything') === true, '402 → billing regardless of body');
 ok(isBillingExhausted(500, 'used all available credits') === false, 'billing words on 500 → not billing (status-gated)');
+// v1.6.1: extended to each provider's real credit/quota shape, still status-gated.
+ok(isBillingExhausted(429, 'You exceeded your current quota, please check your plan and billing details.') === true, 'OpenAI 429 insufficient_quota message → billing');
+ok(isBillingExhausted(429, JSON.stringify({ error: { type: 'insufficient_quota', message: 'quota' } })) === true, 'OpenAI 429 insufficient_quota type in raw body → billing');
+ok(isBillingExhausted(400, 'Your credit balance is too low to access the Anthropic API.') === true, 'Anthropic 400 credit balance too low → billing');
+ok(isBillingExhausted(429, 'Rate limit reached for requests. Please try again in 2s.') === false, 'OpenAI 429 rate limit (transient) → NOT billing, stays retryable');
+ok(isBillingExhausted(429, "Quota exceeded for quota metric 'generate requests per minute'.") === false, 'Gemini 429 per-minute rate limit → NOT billing, stays retryable');
 
 // ---- providers.js: isGrokFallbackable (auth/billing must NOT retry via plain chat) ----
 ok(isGrokFallbackable(new Error('HTTP 403 Forbidden — permission-denied')) === false, 'Grok 403 → no chat-completions fallback');
 ok(isGrokFallbackable(new Error('HTTP 401 Unauthorized — Incorrect API key')) === false, 'Grok 401 → no fallback');
 ok(isGrokFallbackable(new Error('HTTP 410 Gone')) === true, 'Grok 410 (deprecated endpoint) → fallback still allowed');
 ok(isGrokFallbackable(new Error('empty response')) === true, 'empty Responses result → fallback still allowed');
+
+// ---- providers.js: isBillingError (object .billing flag OR message markers) — drives no-retry + UI pill ----
+ok(isBillingError(Object.assign(new Error('x'), { billing: true })) === true, 'error object with billing flag → billing');
+ok(isBillingError('HTTP 429 — You exceeded your current quota · top up') === true, 'billing message string → billing');
+ok(isBillingError('HTTP 500 — internal server error') === false, 'generic error message → not billing');
+ok(isGrokFallbackable(Object.assign(new Error('out of credits'), { billing: true })) === false, 'billing-flagged error → no Grok chat fallback');
 
 // ---- markdown.js: XSS safety (the renderer escapes everything first) ----
 ok(!renderMarkdown('<script>alert(1)</script>').includes('<script>'), 'raw <script> is escaped');

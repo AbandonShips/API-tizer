@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 
 // App version — shown on the login screen (index.html #authVersion). Keep in sync with
 // the README "변경 사항" changelog heading.
-export const APP_VERSION = 'v1.6.1';
+export const APP_VERSION = 'v1.6.3';
 
 export const MODEL_META = {
   openai: { label: 'ChatGPT', color: 'var(--openai)', apiConsoleUrl: 'https://platform.openai.com/api-keys' },
@@ -18,6 +18,7 @@ export const MAX_LOCAL = 3;
 
 export const MODEL_PRESETS = {
   openai: [
+    { model: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', priceIn: 8, priceOut: 40, vision: true },
     { model: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', priceIn: 8, priceOut: 40, vision: true },
     { model: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', priceIn: 2, priceOut: 10, vision: true },
     { model: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', priceIn: 2, priceOut: 10, vision: true },
@@ -48,6 +49,7 @@ export const MODEL_PRESETS = {
     { model: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', priceIn: 1, priceOut: 5, vision: true },
   ],
   gemini: [
+    { model: 'gemini-helium', label: 'Gemini Helium', priceIn: 1.5, priceOut: 7.5, vision: true },
     { model: 'gemini-4-carbon', label: 'Gemini 4 Carbon', priceIn: 4, priceOut: 20, vision: true },
     { model: 'gemini-4-neon', label: 'Gemini 4 Neon', priceIn: 3, priceOut: 15, vision: true },
     { model: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', priceIn: 1.5, priceOut: 7.5, vision: true },
@@ -86,7 +88,7 @@ export function defaultSettings() {
     models: [
       { id: 'openai', type: 'openai', label: 'ChatGPT', apiKey: '', baseUrl: 'https://api.openai.com/v1', model: 'gpt-6-luna', enabled: true, vision: true, priceIn: 0.1, priceOut: 0.5 },
       { id: 'anthropic', type: 'anthropic', label: 'Claude', apiKey: '', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', enabled: true, vision: true, priceIn: 2, priceOut: 10 },
-      { id: 'gemini', type: 'gemini', label: 'Gemini', apiKey: '', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-4-hydrogen', enabled: true, vision: true, priceIn: 1.5, priceOut: 7.5 },
+      { id: 'gemini', type: 'gemini', label: 'Gemini', apiKey: '', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-helium', enabled: true, vision: true, priceIn: 1.5, priceOut: 7.5 },
       { id: 'grok', type: 'grok', label: 'Grok', apiKey: '', baseUrl: 'https://api.x.ai/v1', model: 'grok-4.7', enabled: true, vision: true, priceIn: 2, priceOut: 6 },
     ],
   };
@@ -148,6 +150,7 @@ export const IMAGE_TOKEN_ESTIMATE = 1000;
 // Order matters: more specific patterns first.
 const PRICING = [
   // OpenAI
+  [/gpt-6\.3-astra|gpt-6\.3/i, 8.00, 40.00],
   [/gpt-6\.2-sol/i, 2.00, 10.00],
   [/gpt-6\.2-astra|gpt-6\.2/i, 8.00, 40.00],
   [/gpt-6-astra/i, 10.00, 50.00],
@@ -178,6 +181,7 @@ const PRICING = [
   [/claude-sonnet-5/i, 2.00, 10.00],
   [/claude.*sonnet|claude-3-7|sonnet/i, 3.00, 15.00],
   // Gemini
+  [/gemini-helium/i, 1.50, 7.50],
   [/gemini-4-carbon/i, 4.00, 20.00],
   [/gemini-4-neon/i, 3.00, 15.00],
   [/gemini-4-hydrogen/i, 1.50, 7.50],
